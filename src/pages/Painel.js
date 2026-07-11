@@ -7,12 +7,16 @@ function Painel() {
   const [usuarioId, setUsuarioId] = useState(null);
   const [materiais, setMateriais] = useState([]);
   const [modoEdicao, setModoEdicao] = useState(false);
-  const [form, setForm] = useState({
-    id: "",
-    titulo: "",
-    tipo: "",
-    conteudo: ""
+  const [mostrarGerador, setMostrarGerador] = useState(false);
+  const [form, setForm] = useState({ id: "", titulo: "", tipo: "", conteudo: "" });
+  const [formGerador, setFormGerador] = useState({
+    serie: "",
+    disciplina: "",
+    duracao: "",
+    tema: "",
+    objetivos: ""
   });
+  const [carregando, setCarregando] = useState(false);
 
   useEffect(() => {
     const id = localStorage.getItem("usuarioId");
@@ -25,8 +29,6 @@ function Painel() {
   const carregarMateriais = async (id) => {
     try {
       const res = await axios.get(`http://localhost:5276/api/Materiais/usuario/${id}`);
-      console.log("✅ Dados recebidos da API:", res.data);
-      // ↓ Garante que os nomes dos campos sejam lidos corretamente
       const dadosFormatados = res.data.map(item => ({
         Id: item.id || item.Id,
         Titulo: item.titulo || item.Titulo,
@@ -43,6 +45,11 @@ function Painel() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleChangeGerador = (e) => {
+    const { name, value } = e.target;
+    setFormGerador(prev => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
@@ -71,6 +78,27 @@ function Painel() {
     }
   };
 
+  const gerarPlano = async (e) => {
+    e.preventDefault();
+    setCarregando(true);
+    try {
+      const res = await axios.post(`http://localhost:5276/api/Gerador/plano-aula`, formGerador);
+      // Preenche o formulário com o resultado gerado
+      setForm({
+        id: "",
+        titulo: res.data.Titulo,
+        tipo: "Plano de Aula",
+        conteudo: res.data.Conteudo
+      });
+      setMostrarGerador(false);
+      alert("✅ Plano gerado! Agora é só salvar ou editar antes de salvar.");
+    } catch (err) {
+      console.log("❌ Erro ao gerar:", err.response?.data || err);
+      alert("❌ Não foi possível gerar o plano: " + (err.response?.data?.Erro || err.message));
+    }
+    setCarregando(false);
+  };
+
   const editar = (mat) => {
     setModoEdicao(true);
     setForm({
@@ -79,6 +107,7 @@ function Painel() {
       tipo: mat.Tipo || "",
       conteudo: mat.Conteudo || ""
     });
+    window.scrollTo({ top: 0 });
   };
 
   const excluir = async (id) => {
@@ -94,6 +123,7 @@ function Painel() {
   const resetarFormulario = () => {
     setModoEdicao(false);
     setForm({ id: "", titulo: "", tipo: "", conteudo: "" });
+    setFormGerador({ serie: "", disciplina: "", duracao: "", tema: "", objetivos: "" });
   };
 
   const sair = () => {
@@ -108,6 +138,76 @@ function Painel() {
         <button onClick={sair} style={{ padding: "0.6rem 1.2rem", backgroundColor: "#dc2626", color: "white", border: "none", borderRadius: "6px" }}>Sair</button>
       </div>
 
+      {/* Botão para abrir o gerador */}
+      <div style={{ marginBottom: "1.5rem" }}>
+        <button 
+          onClick={() => setMostrarGerador(!mostrarGerador)}
+          style={{ padding: "0.7rem 1.2rem", backgroundColor: "#7c3aed", color: "white", border: "none", borderRadius: "6px", fontSize: "1rem" }}
+        >
+          {mostrarGerador ? "Fechar Gerador" : "✨ Gerar Plano de Aula com IA"}
+        </button>
+      </div>
+
+      {/* Formulário do Gerador */}
+      {mostrarGerador && (
+        <div style={{ border: "1px solid #c4b5fd", borderRadius: "8px", padding: "1.5rem", marginBottom: "2rem", backgroundColor: "#faf5ff" }}>
+          <h3>Gerar Plano de Aula</h3>
+          <form onSubmit={gerarPlano} style={{ display: "flex", flexDirection: "column", gap: "1rem", marginTop: "1rem" }}>
+            <input
+              type="text"
+              name="serie"
+              placeholder="Série / Ano (ex: 7º ano do Ensino Fundamental)"
+              value={formGerador.serie}
+              onChange={handleChangeGerador}
+              required
+              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
+            />
+            <input
+              type="text"
+              name="disciplina"
+              placeholder="Disciplina"
+              value={formGerador.disciplina}
+              onChange={handleChangeGerador}
+              required
+              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
+            />
+            <input
+              type="text"
+              name="duracao"
+              placeholder="Duração (ex: 2 aulas / 1 hora e meia)"
+              value={formGerador.duracao}
+              onChange={handleChangeGerador}
+              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
+            />
+            <input
+              type="text"
+              name="tema"
+              placeholder="Tema da aula"
+              value={formGerador.tema}
+              onChange={handleChangeGerador}
+              required
+              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
+            />
+            <textarea
+              name="objetivos"
+              placeholder="Objetivos gerais que quer alcançar"
+              rows="3"
+              value={formGerador.objetivos}
+              onChange={handleChangeGerador}
+              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
+            />
+            <button 
+              type="submit" 
+              disabled={carregando}
+              style={{ padding: "0.8rem", backgroundColor: "#7c3aed", color: "white", border: "none", borderRadius: "6px", cursor: "pointer" }}
+            >
+              {carregando ? "Gerando... Aguarde" : "Criar Plano"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Formulário de cadastro/edição */}
       <div style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "1.5rem", marginBottom: "2rem" }}>
         <h3>{modoEdicao ? "✏️ Editar Material" : "➕ Novo Material"}</h3>
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem", marginTop: "1rem" }}>
@@ -136,7 +236,7 @@ function Painel() {
           <textarea
             name="conteudo"
             placeholder="Conteúdo do material"
-            rows="6"
+            rows="8"
             value={form.conteudo}
             onChange={handleChange}
             required
@@ -162,6 +262,7 @@ function Painel() {
         </form>
       </div>
 
+      {/* Lista de materiais */}
       <div>
         <h3>Meus Materiais ({materiais.length})</h3>
         {materiais.length === 0 ? (
