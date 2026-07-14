@@ -1,291 +1,334 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import "../styles/painel.css";
 
-function Painel() {
+export default function Painel() {
   const navigate = useNavigate();
-  const [usuarioId, setUsuarioId] = useState(null);
+  const [usuario, setUsuario] = useState(null);
   const [materiais, setMateriais] = useState([]);
-  const [modoEdicao, setModoEdicao] = useState(false);
   const [mostrarGerador, setMostrarGerador] = useState(false);
-  const [form, setForm] = useState({ id: "", titulo: "", tipo: "", conteudo: "" });
-  const [formGerador, setFormGerador] = useState({
+  const [carregando, setCarregando] = useState(false);
+  const [form, setForm] = useState({
+    id: "",
+    titulo: "",
+    tipo: "Plano de Aula",
+    conteudo: "",
     serie: "",
     disciplina: "",
     duracao: "",
     tema: "",
     objetivos: ""
   });
-  const [carregando, setCarregando] = useState(false);
 
   useEffect(() => {
-    const id = localStorage.getItem("usuarioId");
-    if (!id) return navigate("/");
-    const idNum = Number(id);
-    setUsuarioId(idNum);
-    carregarMateriais(idNum);
+    const dadosUsuario = localStorage.getItem("usuario");
+    if (!dadosUsuario) {
+      navigate("/login");
+      return;
+    }
+    setUsuario(JSON.parse(dadosUsuario));
+    carregarMateriais();
   }, [navigate]);
 
-  const carregarMateriais = async (id) => {
+  async function carregarMateriais() {
     try {
+      const id = JSON.parse(localStorage.getItem("usuario")).id;
       const res = await axios.get(`http://localhost:5276/api/Materiais/usuario/${id}`);
-      const dadosFormatados = res.data.map(item => ({
-        Id: item.id || item.Id,
-        Titulo: item.titulo || item.Titulo,
-        Tipo: item.tipo || item.Tipo,
-        Conteudo: item.conteudo || item.Conteudo,
-        DataCriacao: item.dataCriacao || item.DataCriacao
-      }));
-      setMateriais(dadosFormatados);
+      setMateriais(res.data);
     } catch (err) {
-      console.log("❌ Erro ao carregar:", err);
+      console.error("Erro ao carregar materiais:", err);
     }
-  };
+  }
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleChangeGerador = (e) => {
-    const { name, value } = e.target;
-    setFormGerador(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!usuarioId) return alert("Faça login novamente!");
-
-    const dadosParaEnviar = {
-      UsuarioId: usuarioId,
-      Titulo: form.titulo.trim(),
-      Tipo: form.tipo.trim(),
-      Conteudo: form.conteudo.trim()
-    };
-
-    try {
-      if (modoEdicao && form.id) {
-        await axios.put(`http://localhost:5276/api/Materiais/${form.id}`, dadosParaEnviar);
-        alert("✅ Atualizado!");
-      } else {
-        await axios.post(`http://localhost:5276/api/Materiais`, dadosParaEnviar);
-        alert("✅ Salvo!");
-      }
-      resetarFormulario();
-      carregarMateriais(usuarioId);
-    } catch (err) {
-      console.log("❌ Erro ao salvar:", err.response?.data || err);
+  async function gerarPlano() {
+    if (!form.serie || !form.disciplina || !form.tema) {
+      alert("Preencha Série, Disciplina e Tema!");
+      return;
     }
-  };
 
-  const gerarPlano = async (e) => {
-    e.preventDefault();
     setCarregando(true);
     try {
-      const res = await axios.post(`http://localhost:5276/api/Gerador/plano-aula`, formGerador);
-      // Preenche o formulário com o resultado gerado
-      setForm({
-        id: "",
-        titulo: res.data.Titulo,
-        tipo: "Plano de Aula",
-        conteudo: res.data.Conteudo
+      const res = await axios.post("http://localhost:5276/api/Gerador/plano-aula", {
+        serie: form.serie,
+        disciplina: form.disciplina,
+        duracao: form.duracao,
+        tema: form.tema,
+        objetivos: form.objetivos
       });
-      setMostrarGerador(false);
-      alert("✅ Plano gerado! Agora é só salvar ou editar antes de salvar.");
+
+      setForm(prev => ({
+        ...prev,
+        titulo: res.data.Titulo,
+        conteudo: res.data.Conteudo
+      }));
+      setMostrarGerador(true);
     } catch (err) {
-      console.log("❌ Erro ao gerar:", err.response?.data || err);
-      alert("❌ Não foi possível gerar o plano: " + (err.response?.data?.Erro || err.message));
+      alert("Erro ao gerar plano: " + (err.response?.data?.Erro || err.message));
+    } finally {
+      setCarregando(false);
     }
-    setCarregando(false);
-  };
+  }
 
-  const editar = (mat) => {
-    setModoEdicao(true);
+  async function salvarMaterial() {
+    if (!form.titulo || !form.conteudo) {
+      alert("Preencha Título e Conteúdo!");
+      return;
+    }
+
+    try {
+      const idUsuario = JSON.parse(localStorage.getItem("usuario")).id;
+      if (form.id) {
+        await axios.put(`http://localhost:5276/api/Materiais/${form.id}`, {
+          titulo: form.titulo,
+          tipo: form.tipo,
+          conteudo: form.conteudo,
+          usuarioId: idUsuario
+        });
+      } else {
+        await axios.post("http://localhost:5276/api/Materiais", {
+          titulo: form.titulo,
+          tipo: form.tipo,
+          conteudo: form.conteudo,
+          usuarioId: idUsuario
+        });
+      }
+
+      limparFormulario();
+      await carregarMateriais();
+      alert("Material salvo com sucesso!");
+    } catch (err) {
+      alert("Erro ao salvar: " + err.message);
+    }
+  }
+
+  function editarMaterial(mat) {
     setForm({
-      id: mat.Id,
-      titulo: mat.Titulo || "",
-      tipo: mat.Tipo || "",
-      conteudo: mat.Conteudo || ""
+      id: mat.id,
+      titulo: mat.titulo,
+      tipo: mat.tipo,
+      conteudo: mat.conteudo,
+      serie: "",
+      disciplina: "",
+      duracao: "",
+      tema: "",
+      objetivos: ""
     });
-    window.scrollTo({ top: 0 });
-  };
+    setMostrarGerador(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-  const excluir = async (id) => {
-    if (!window.confirm("Tem certeza?")) return;
+  async function excluirMaterial(id) {
+    if (!window.confirm("Tem certeza que deseja excluir?")) return;
     try {
       await axios.delete(`http://localhost:5276/api/Materiais/${id}`);
-      carregarMateriais(usuarioId);
+      await carregarMateriais();
     } catch (err) {
-      console.log("❌ Erro ao excluir:", err);
+      alert("Erro ao excluir: " + err.message);
     }
-  };
+  }
 
-  const resetarFormulario = () => {
-    setModoEdicao(false);
-    setForm({ id: "", titulo: "", tipo: "", conteudo: "" });
-    setFormGerador({ serie: "", disciplina: "", duracao: "", tema: "", objetivos: "" });
-  };
+  function limparFormulario() {
+    setForm({
+      id: "",
+      titulo: "",
+      tipo: "Plano de Aula",
+      conteudo: "",
+      serie: "",
+      disciplina: "",
+      duracao: "",
+      tema: "",
+      objetivos: ""
+    });
+    setMostrarGerador(false);
+  }
 
-  const sair = () => {
-    localStorage.removeItem("usuarioId");
-    navigate("/");
-  };
+  function sair() {
+    localStorage.removeItem("usuario");
+    navigate("/login");
+  }
+
+  if (!usuario) return null;
 
   return (
-    <div style={{ maxWidth: "1000px", margin: "2rem auto", padding: "0 1rem" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2rem" }}>
-        <h1>EducaIA — Meus Materiais</h1>
-        <button onClick={sair} style={{ padding: "0.6rem 1.2rem", backgroundColor: "#dc2626", color: "white", border: "none", borderRadius: "6px" }}>Sair</button>
-      </div>
-
-      {/* Botão para abrir o gerador */}
-      <div style={{ marginBottom: "1.5rem" }}>
-        <button 
-          onClick={() => setMostrarGerador(!mostrarGerador)}
-          style={{ padding: "0.7rem 1.2rem", backgroundColor: "#7c3aed", color: "white", border: "none", borderRadius: "6px", fontSize: "1rem" }}
-        >
-          {mostrarGerador ? "Fechar Gerador" : "✨ Gerar Plano de Aula com IA"}
-        </button>
-      </div>
-
-      {/* Formulário do Gerador */}
-      {mostrarGerador && (
-        <div style={{ border: "1px solid #c4b5fd", borderRadius: "8px", padding: "1.5rem", marginBottom: "2rem", backgroundColor: "#faf5ff" }}>
-          <h3>Gerar Plano de Aula</h3>
-          <form onSubmit={gerarPlano} style={{ display: "flex", flexDirection: "column", gap: "1rem", marginTop: "1rem" }}>
-            <input
-              type="text"
-              name="serie"
-              placeholder="Série / Ano (ex: 7º ano do Ensino Fundamental)"
-              value={formGerador.serie}
-              onChange={handleChangeGerador}
-              required
-              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
-            />
-            <input
-              type="text"
-              name="disciplina"
-              placeholder="Disciplina"
-              value={formGerador.disciplina}
-              onChange={handleChangeGerador}
-              required
-              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
-            />
-            <input
-              type="text"
-              name="duracao"
-              placeholder="Duração (ex: 2 aulas / 1 hora e meia)"
-              value={formGerador.duracao}
-              onChange={handleChangeGerador}
-              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
-            />
-            <input
-              type="text"
-              name="tema"
-              placeholder="Tema da aula"
-              value={formGerador.tema}
-              onChange={handleChangeGerador}
-              required
-              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
-            />
-            <textarea
-              name="objetivos"
-              placeholder="Objetivos gerais que quer alcançar"
-              rows="3"
-              value={formGerador.objetivos}
-              onChange={handleChangeGerador}
-              style={{ padding: "0.7rem", border: "1px solid #ccc", borderRadius: "6px" }}
-            />
-            <button 
-              type="submit" 
-              disabled={carregando}
-              style={{ padding: "0.8rem", backgroundColor: "#7c3aed", color: "white", border: "none", borderRadius: "6px", cursor: "pointer" }}
-            >
-              {carregando ? "Gerando... Aguarde" : "Criar Plano"}
-            </button>
-          </form>
+    <div className="pagina-painel">
+      {/* Cabeçalho */}
+      <header className="cabecalho">
+        <h1>EducaIA</h1>
+        <div className="usuario-logado">
+          <span>👤 {usuario.nome}</span>
+          <button className="btn-sair" onClick={sair}>🚪 Sair</button>
         </div>
-      )}
+      </header>
 
-      {/* Formulário de cadastro/edição */}
-      <div style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "1.5rem", marginBottom: "2rem" }}>
-        <h3>{modoEdicao ? "✏️ Editar Material" : "➕ Novo Material"}</h3>
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem", marginTop: "1rem" }}>
-          <input
-            type="text"
-            name="titulo"
-            placeholder="Título do material"
-            value={form.titulo}
-            onChange={handleChange}
-            required
-            style={{ padding: "0.75rem", border: "1px solid #ccc", borderRadius: "6px", fontSize: "1rem" }}
-          />
-          <select
-            name="tipo"
-            value={form.tipo}
-            onChange={handleChange}
-            required
-            style={{ padding: "0.75rem", border: "1px solid #ccc", borderRadius: "6px", fontSize: "1rem" }}
-          >
-            <option value="">Selecione o tipo</option>
-            <option value="Plano de Aula">Plano de Aula</option>
-            <option value="Exercícios">Exercícios</option>
-            <option value="Resumo">Resumo</option>
-            <option value="Avaliação">Avaliação</option>
-          </select>
-          <textarea
-            name="conteudo"
-            placeholder="Conteúdo do material"
-            rows="8"
-            value={form.conteudo}
-            onChange={handleChange}
-            required
-            style={{ padding: "0.75rem", border: "1px solid #ccc", borderRadius: "6px", resize: "vertical", fontSize: "1rem" }}
-          />
-          <div style={{ display: "flex", gap: "1rem", marginTop: "0.5rem" }}>
-            <button
-              type="submit"
-              style={{ flex: 1, padding: "0.9rem", backgroundColor: "#16a34a", color: "white", border: "none", borderRadius: "6px", fontSize: "1rem" }}
+      <main className="conteudo-painel">
+        {/* Seção Gerador de Plano */}
+        <section className="secao-gerador">
+          <h2>🤖 Gerador Inteligente de Planos de Aula</h2>
+          <p>Gere planos completos e alinhados à BNCC em segundos</p>
+          
+          {!mostrarGerador && (
+            <button 
+              className="btn-gerar-plano" 
+              onClick={() => setMostrarGerador(true)}
             >
-              {modoEdicao ? "Atualizar Material" : "Salvar Material"}
+              ✨ Gerar Plano com IA
             </button>
-            {modoEdicao && (
-              <button
-                type="button"
-                onClick={resetarFormulario}
-                style={{ padding: "0.9rem", backgroundColor: "#9ca3af", color: "white", border: "none", borderRadius: "6px", fontSize: "1rem" }}
+          )}
+        </section>
+
+        {/* Formulário */}
+        {mostrarGerador && (
+          <section className="form-material">
+            <h3>{form.id ? "✏ Editar Material" : "📄 Novo Material"}</h3>
+
+            {!form.id && (
+              <>
+                <div className="grupo-campo">
+                  <label>Série/Ano</label>
+                  <input
+                    type="text"
+                    value={form.serie}
+                    onChange={e => setForm({...form, serie: e.target.value})}
+                    placeholder="Ex: 5º Ano do Ensino Fundamental"
+                  />
+                </div>
+
+                <div className="grupo-campo">
+                  <label>Disciplina</label>
+                  <input
+                    type="text"
+                    value={form.disciplina}
+                    onChange={e => setForm({...form, disciplina: e.target.value})}
+                    placeholder="Ex: Matemática"
+                  />
+                </div>
+
+                <div className="grupo-campo">
+                  <label>Duração</label>
+                  <input
+                    type="text"
+                    value={form.duracao}
+                    onChange={e => setForm({...form, duracao: e.target.value})}
+                    placeholder="Ex: 2 aulas de 45min"
+                  />
+                </div>
+
+                <div className="grupo-campo">
+                  <label>Tema</label>
+                  <input
+                    type="text"
+                    value={form.tema}
+                    onChange={e => setForm({...form, tema: e.target.value})}
+                    placeholder="Ex: Frações equivalentes"
+                  />
+                </div>
+
+                <div className="grupo-campo">
+                  <label>Objetivos Gerais</label>
+                  <textarea
+                    rows="3"
+                    value={form.objetivos}
+                    onChange={e => setForm({...form, objetivos: e.target.value})}
+                    placeholder="O que os alunos devem aprender?"
+                  />
+                </div>
+
+                <button 
+                  className="btn-gerar-plano" 
+                  onClick={gerarPlano}
+                  disabled={carregando}
+                  style={{marginBottom: "24px", width: "100%"}}
+                >
+                  {carregando ? "⏳ Gerando plano..." : "✨ Gerar Plano com IA"}
+                </button>
+              </>
+            )}
+
+            <div className="grupo-campo">
+              <label>Título</label>
+              <input
+                type="text"
+                value={form.titulo}
+                onChange={e => setForm({...form, titulo: e.target.value})}
+                placeholder="Título do material"
+              />
+            </div>
+
+            <div className="grupo-campo">
+              <label>Tipo de Material</label>
+              <select
+                value={form.tipo}
+                onChange={e => setForm({...form, tipo: e.target.value})}
+              >
+                <option>Plano de Aula</option>
+                <option>Resumo</option>
+                <option>Exercícios</option>
+                <option>Avaliação</option>
+              </select>
+            </div>
+
+            <div className="grupo-campo">
+              <label>Conteúdo</label>
+              <textarea
+                rows="12"
+                value={form.conteudo}
+                onChange={e => setForm({...form, conteudo: e.target.value})}
+                placeholder="Conteúdo do material..."
+              />
+            </div>
+
+            <div style={{display: "flex", gap: "12px"}}>
+              <button className="btn-salvar" onClick={salvarMaterial}>
+                💾 Salvar Material
+              </button>
+              <button 
+                className="btn-excluir" 
+                onClick={limparFormulario}
+                style={{background: "#F3F4F6", color: "#4B5563"}}
               >
                 Cancelar
               </button>
-            )}
-          </div>
-        </form>
-      </div>
-
-      {/* Lista de materiais */}
-      <div>
-        <h3>Meus Materiais ({materiais.length})</h3>
-        {materiais.length === 0 ? (
-          <p style={{ color: "#666", fontStyle: "italic" }}>Nenhum material cadastrado.</p>
-        ) : (
-          materiais.map(mat => (
-            <div key={mat.Id} style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "1.2rem", marginBottom: "1rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h4 style={{ margin: 0 }}>{mat.Titulo || "Sem título"}</h4>
-                <span style={{ fontSize: "0.85rem", color: "#666" }}>{mat.DataCriacao || "Sem data"}</span>
-              </div>
-              <p style={{ color: "#2563eb", margin: "0.5rem 0" }}>{mat.Tipo || "Sem tipo"}</p>
-              <p style={{ whiteSpace: "pre-wrap", lineHeight: "1.6" }}>{mat.Conteudo || "Sem conteúdo"}</p>
-              <div style={{ marginTop: "1rem", display: "flex", gap: "0.7rem" }}>
-                <button onClick={() => editar(mat)} style={{ padding: "0.5rem 1rem", backgroundColor: "#2563eb", color: "white", border: "none", borderRadius: "4px" }}>Editar</button>
-                <button onClick={() => excluir(mat.Id)} style={{ padding: "0.5rem 1rem", backgroundColor: "#dc2626", color: "white", border: "none", borderRadius: "4px" }}>Excluir</button>
-              </div>
             </div>
-          ))
+          </section>
         )}
-      </div>
+
+        {/* Lista de Materiais */}
+        <section className="secao-materiais">
+          <h3>📚 Meus Materiais</h3>
+
+          {materiais.length === 0 ? (
+            <div style={{
+              background: "white",
+              padding: "40px",
+              borderRadius: "12px",
+              textAlign: "center",
+              color: "#6B7280"
+            }}>
+              <p style={{fontSize: "18px"}}>Você ainda não tem materiais salvos.</p>
+              <p>Clique em "Gerar Plano com IA" para começar!</p>
+            </div>
+          ) : (
+            materiais.map(mat => (
+              <div key={mat.id} className="card-material">
+                <h4>{mat.titulo}</h4>
+                <span className="tipo-material">{mat.tipo}</span>
+                <div className="data-material">
+                  📅 {new Date(mat.dataCriacao).toLocaleDateString("pt-BR")}
+                </div>
+                <div className="acoes-card">
+                  <button className="btn-editar" onClick={() => editarMaterial(mat)}>
+                    ✏ Editar
+                  </button>
+                  <button className="btn-excluir" onClick={() => excluirMaterial(mat.id)}>
+                    🗑 Excluir
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      </main>
     </div>
   );
 }
-
-export default Painel;
